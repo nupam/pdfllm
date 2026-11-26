@@ -174,6 +174,7 @@ typedef struct {
     char *cmdline;
     BOOL has_network;
     char *pwd;
+    int next_fs;
 } VMStartState;
 
 static void init_vm(void *arg);
@@ -203,16 +204,14 @@ static void init_vm_fs(void *arg)
     VMStartState *s = arg;
     VirtMachineParams *p = s->p;
 
-    if (p->fs_count > 0) {
-        assert(p->fs_count == 1);
-        p->tab_fs[0].fs_dev = fs_net_init(p->tab_fs[0].filename,
-                                          init_vm_drive, s);
-        if (s->pwd) {
-            fs_net_set_pwd(p->tab_fs[0].fs_dev, s->pwd);
-        }
-    } else {
+    if (s->next_fs == p->fs_count) {
         init_vm_drive(s);
+        return;
     }
+    int i = s->next_fs++;
+    p->tab_fs[i].fs_dev = fs_net_init(p->tab_fs[i].filename, init_vm_fs, s);
+    if (s->pwd && i == 0)
+        fs_net_set_pwd(p->tab_fs[i].fs_dev, s->pwd);
 }
 
 static void init_vm_drive(void *arg)

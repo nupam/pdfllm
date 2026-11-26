@@ -3,7 +3,8 @@
 set -e
 set -x
 
-BITS="32"
+BITS=${BITS:-32}
+case "$BITS" in 32|64) ;; *) echo "BITS must be 32 or 64" >&2; exit 1 ;; esac
 
 if [ ! -d "./emsdk" ]; then
   git clone https://github.com/emscripten-core/emsdk.git --branch 1.39.20
@@ -26,7 +27,7 @@ fi
 if [ "$1" = "clean" ]; then
   emmake make -C tinyemu/ -f Makefile.pdfjs clean
 fi
-emmake make -C tinyemu/ -f Makefile.pdfjs -j$(nproc --all)
+emmake make -C tinyemu/ -f Makefile.pdfjs -j$(nproc --all) "js/riscvemu$BITS.js"
 
 
 if [ ! -f "build/pako.min.js" ]; then
@@ -88,7 +89,6 @@ get_img_rootfs() {
   mkdir -p build/mountpoint
   sudo mount -o ro build/vm/root-riscv$BITS.bin build/mountpoint
   sudo cp -ar build/mountpoint build/root
-  sudo cp -ar ./init build/root/sbin/init
   sudo umount build/mountpoint
   rm -rf build/mountpoint
 }
@@ -104,38 +104,24 @@ build_files() {
     fi
   fi
 
-  if [ ! -d "build/files" ]; then
-    mkdir -p build/files/root
-    sudo build/build_files "$root_dir" build/files/root
-  fi 
-}
-
-#use a block device for the root
-build_disk() {
-  if [ ! -d "build/files/disk" ]; then
-    mkdir -p build/files/disk
-    cp build/vm/root-riscv$BITS.bin build/files/disk/root.bin
-
-    block_size="256"
-    (
-      cd build/files/disk
-      split -b "${block_size}K" -d -a 9 --additional-suffix=".bin" root.bin "blk"
-      rm root.bin
-    )
-    num_blocks="$(find build/files/disk/ -name 'blk*.bin' | wc -l)"
-    echo "
-      {
-        block_size: $block_size,
-        n_block: $num_blocks,
-      }
-    " > build/files/disk/info.txt
+  if [ "$BITS" = "32" ]; then
+    sudo install -m 755 init "$root_dir/sbin/init"
   fi
+  mkdir -p "$bundle/root/files"
+  sudo build/build_files "$root_dir" "$bundle/root"
+  ./prepare-resources.sh "$BITS" "$stage/resources"
+  build/build_files "$stage/resources" "$bundle/resources"
 }
 
+GIT_LFS_SKIP_SMUDGE=1 git submodule update --init -- vendor/tinyllamas
+stage=$(mktemp -d build/package.XXXXXX)
+trap 'rm -rf "$stage"' EXIT
+bundle="$stage/files"
+mkdir "$bundle"
 build_files
-cp vm_$BITS.cfg build/vm/bbl$BITS.bin build/vm/kernel-riscv$BITS.bin build/files
+cp vm_$BITS.cfg build/vm/bbl$BITS.bin build/vm/kernel-riscv$BITS.bin "$bundle"
 
-python3 embed_files.py file_template.js build/files/ build/files.js
+python3 embed_files.py file_template.js "$bundle" build/files.js
 cat build/pako.min.js build/files.js pdflinux.js tinyemu/js/riscvemu$BITS.js > out/compiled.js
 
 python3 gen_pdf.py out/compiled.js out/linux.pdf

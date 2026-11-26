@@ -1,15 +1,19 @@
-//https://stackoverflow.com/a/41106346/21330993
+// Decode directly into the destination buffer to bound startup memory for weights.
 function b64_to_uint8array(str) {
-  const abc = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"]; // base64 alphabet
-  let result = [];
-
-  for(let i=0; i<str.length/4; i++) {
-    let chunk = [...str.slice(4*i,4*i+4)]
-    let bin = chunk.map(x=> abc.indexOf(x).toString(2).padStart(6,0)).join(''); 
-    let bytes = bin.match(/.{1,8}/g).map(x=> +('0b'+x));
-    result.push(...bytes.slice(0,3 - (str[4*i+2]=="=") - (str[4*i+3]=="=")));
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const padding = str.endsWith("==") ? 2 : str.endsWith("=") ? 1 : 0;
+  const bytes = new Uint8Array(str.length / 4 * 3 - padding);
+  let offset = 0;
+  for (let i = 0; i < str.length; i += 4) {
+    const bits = (alphabet.indexOf(str[i]) << 18) |
+                 (alphabet.indexOf(str[i + 1]) << 12) |
+                 ((alphabet.indexOf(str[i + 2]) & 63) << 6) |
+                 (alphabet.indexOf(str[i + 3]) & 63);
+    bytes[offset++] = bits >> 16;
+    if (offset < bytes.length) bytes[offset++] = bits >> 8;
+    if (offset < bytes.length) bytes[offset++] = bits;
   }
-  return new Uint8Array(result);
+  return bytes;
 }
 
 var embedded_files = __files_data__;
