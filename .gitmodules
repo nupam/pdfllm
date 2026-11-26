@@ -1,0 +1,3 @@
+[submodule "vendor/tinyllamas"]
+	path = vendor/tinyllamas
+	url = https://huggingface.co/karpathy/tinyllamas
