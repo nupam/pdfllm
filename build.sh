@@ -51,7 +51,7 @@ get_alpine_rootfs() {
   sudo chroot "build/alpine" apk add --no-cache agetty fastfetch nano htop
 
   #set up autologin
-  echo "tty1::respawn:/sbin/agetty --autologin root tty0 linux" > "build/alpine/etc/inittab"
+  echo "hvc0::respawn:/sbin/agetty --autologin root hvc0 linux" > "build/alpine/etc/inittab"
   echo "#!/bin/sh
 mount -t proc none /proc
 mount -t sysfs none /sys
@@ -104,8 +104,14 @@ build_files() {
     fi
   fi
 
+  sudo install -D -m 755 guest-resources.sh "$root_dir/sbin/guest-resources.sh"
   if [ "$BITS" = "32" ]; then
     sudo install -m 755 init "$root_dir/sbin/init"
+  else
+    sudo sed -i 's/tty1::respawn:.*agetty --autologin root tty0 linux/hvc0::respawn:\/sbin\/agetty --autologin root hvc0 linux/' "$root_dir/etc/inittab"
+  fi
+  if [ "$BITS" = "64" ] && ! grep -Fxq 'exec /sbin/guest-resources.sh' "$root_dir/root/.profile"; then
+    echo 'exec /sbin/guest-resources.sh' | sudo tee -a "$root_dir/root/.profile" >/dev/null
   fi
   mkdir -p "$bundle/root/files"
   sudo build/build_files "$root_dir" "$bundle/root"

@@ -24,19 +24,7 @@
 mergeInto(LibraryManager.library, {
   console_write: function(opaque, buf, len)
   {
-      /* Note: we really send byte values. It would be up to the
-        * terminal to support UTF-8 */
-      var str = String.fromCharCode.apply(String, HEAPU8.subarray(buf, buf + len));
-      for (let char of str) {
-        if (str === "\n") {
-          Module.print(line_buffer);
-          line_buffer = "";
-        }
-        else {
-          line_buffer += char;
-        }
-      }
-      //term.write(str);
+      guest_output(HEAPU8.subarray(buf, buf + len));
   },
 
   console_get_size: function(pw, ph)
@@ -101,33 +89,7 @@ mergeInto(LibraryManager.library, {
     //update_downloading(Boolean(flag));
   },
     
-  fb_refresh: function(opaque, data, x, y, w, h, stride) {
-    var i, j, v, src, image_data, dst_pos, display, dst_pos1, image_stride;
-
-    display = graphic_display;
-    /* current x = 0 and w = width for all refreshes */
-    // print_msg("fb_refresh: x=" + x + " y=" + y + " w=" + w + " h=" + h);
-    image_data = display.data;
-    image_stride = display.width * 4;
-    dst_pos1 = (y * display.width + x) * 4;
-    for(i = 0; i < h; i = (i + 1) | 0) {
-      src = data;
-      dst_pos = dst_pos1;
-      for(j = 0; j < w; j = (j + 1) | 0) {
-        v = HEAPU32[src >> 2];
-        image_data[dst_pos] = (v >> 16) & 0xff;
-        image_data[dst_pos + 1] = (v >> 8) & 0xff;
-        image_data[dst_pos + 2] = v & 0xff;
-        image_data[dst_pos + 3] = 0xff; /* XXX: do it once */
-        src = (src + 4) | 0;
-        dst_pos = (dst_pos + 4) | 0;
-      }
-      data = (data + stride) | 0;
-      dst_pos1 = (dst_pos1 + image_stride) | 0;
-    }
-    update_framebuffer(display.width, display.height, image_data, y, h);
-    //display.ctx.putImageData(display.image, 0, 0, x, y, w, h);
-  },
+  fb_refresh: function() {}, // PDFLLM uses the virtio text console.
 
   net_recv_packet: function(bs, buf, buf_len) {
     if (net_state) {

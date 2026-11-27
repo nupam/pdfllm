@@ -1,47 +1,32 @@
-# LinuxPDF
+# PDFLLM
 
-This is Linux running inside a PDF file via a RISC-V emulator, which is based on [TinyEMU](https://bellard.org/tinyemu/).
+Open the generated PDF in a desktop Chromium-based browser with PDF JavaScript enabled. A RISC-V Linux guest boots, mounts the bundled resources, and runs Stories260K. The opening line comes from model inference with a fixed dialogue cue and sampling seed. Wait for the ready status, enter a short story starter (up to 80 UTF-8 bytes), and click **Send** for a continuation. Each starter begins a new story.
 
-Try it here: [linux.pdf](https://linux.doompdf.dev/linux.pdf)
+## Build on Linux
 
-https://github.com/user-attachments/assets/7e992dd1-41a5-4d32-87cc-878b395e3d92
+From the checkout, run:
 
-See also: [DoomPDF](https://github.com/ading2210/doompdf)
-
-## Explanation
-
-This works in a very similar way to my previous [DoomPDF](https://github.com/ading2210/doompdf) project.
-
-You might expect PDF files to only be comprised of static documents, but surprisingly, the PDF file format supports Javascript with its own separate standard library. Modern browsers (Chromium, Firefox) implement this as part of their PDF engines. However, the APIs that are available in the browser are much more limited. 
-
-The full specfication for the JS in PDFs was only ever implemented by Adobe Acrobat, and it contains some ridiculous things like the ability to do [3D rendering](https://opensource.adobe.com/dc-acrobat-sdk-docs/library/jsapiref/JS_API_AcroJS.html#annot3d), make [HTTP requests](https://opensource.adobe.com/dc-acrobat-sdk-docs/library/jsapiref/JS_API_AcroJS.html#net-http), and [detect every monitor connected to the user's system](https://opensource.adobe.com/dc-acrobat-sdk-docs/library/jsapiref/JS_API_AcroJS.html#monitor). However, on Chromium and other browsers, only a tiny subset of this API was ever implemented, due to obvious security concerns. With this, we can do whatever computation we want, just with some very limited IO.
-
-C code can be compiled to run within a PDF using an old version of Emscripten that targets [asm.js](https://en.wikipedia.org/wiki/Asm.js) instead of WebAssembly. With this, I can compile a modified version of the TinyEMU RISC-V emulator to asm.js, which can be run within the PDF. For the input and output, I reused the same display code that I used for DoomPDF. It works by using a separate text field for each row of pixels in the screen, whose contents are set to various ASCII characters. For inputs, there is a virtual keyboard implemented with a bunch of buttons, and a text box you can type in to send keystrokes to the VM.
-
-The largest problem here is with the emulator's performance. For example, the Linux kernel takes about 30-60 seconds to boot up within the PDF, which over 100x slower than normal. Unfortunately, there's no way to fix this, since the version of V8 that Chrome's PDF engine uses has its [JIT compiler disabled](https://source.chromium.org/chromium/_/pdfium/pdfium/+/012fe571c9fe430da68dbcd2f5ba21758db0ae15:fpdfsdk/fpdf_view.cpp;l=1211-1214;drc=b69783fd189976dd4625c7dcd9c07921b94d4a3c;bpv=0;bpt=0), destroying its performance.
-
-For the root filesystem, there are both 64 and 32 bit versions possible. The default is a 32 bit buildroot system (which was prebuilt and taken from the original TinyEMU examples), and also a 64 bit Alpine Linux system. The 64 bit emulator is about twice as slow however, so it's normally not used. 
-
-## Build Instructions
-
-Clone this repository and run the following commands:
-```
+```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip3 install -r requirements.txt
+pip install -r requirements.txt
 ./build.sh
 ```
-If you want to build the 64 bit rather than 32 bit version, edit `build.sh` and change the `BITS="32"` line.
 
-The `build.sh` script will download Emscripten `1.39.20` automatically. You must be on Linux to build this. 
+Open `out/linux.pdf`. The default guest is RV32. The existing Alpine build can be selected with `BITS=64 ./build.sh` and requires a host configured for the RISC-V chroot. The build uses the LinuxPDF project's Linux tools, sudo for root filesystem preparation, legacy Emscripten, and Zig for the statically linked guest executable.
 
-The generated files will be in the `out/` directory. Then you can run `(cd out; python3 -m http.server)` to serve the files on a web server.
+## Guest resources
 
-## Credits
+`vendor/tinyllamas` is a pinned Git submodule. Two relative symlinks under `resources/` select the 260K checkpoint and its 512-token tokenizer. The build initializes the submodule, follows the links into a temporary directory, and downloads the two selected objects if the checkout contains Git LFS pointers. It verifies the payloads against `resources/SHA256SUMS` before packaging.
 
-This project was made by [@ading2210](https://github.com/ading2210/).
+TinyEMU exposes the prepared directory as a second virtio-9p filesystem. The guest mounts it read-only at `/resources` and starts `/resources/start.sh`. The PDF contains a build-time snapshot and runs offline. The mounted `SOURCES` records the model and runner revisions and target architecture. The mounted `SHA256SUMS` also covers the executable, launcher, license and source metadata.
 
-The RISC-V emulator is forked from [TinyEMU](https://bellard.org/tinyemu/), which was written by [Fabrice Bellard](https://bellard.org/).
+## Origins
+
+- [PDFLLM project](https://github.com/nupam/pdfllm)
+- [LinuxPDF by ading2210](https://github.com/ading2210/linuxpdf), the upstream fork and PDF port of [TinyEMU by Fabrice Bellard](https://bellard.org/tinyemu/).
+- [llama2.c by Andrej Karpathy](https://github.com/karpathy/llama2.c), the inference runner.
+- [Karpathy’s tinyllamas](https://huggingface.co/karpathy/tinyllamas), the Stories260K checkpoint and tokenizer.
 
 ## License
 
